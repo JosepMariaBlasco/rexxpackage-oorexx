@@ -24,7 +24,7 @@ The ooRexx used is its main/trunk (5.3.0, not yet released), built from
 SVN by [`scripts/setup-oorexx.sh`](scripts/setup-oorexx.sh): in the CI,
 the newest revision at the time of each run, named in the run's summary
 and in the artifacts' names; nothing is pinned. The minimum is the newest
-revision it has been verified on: today **r13854**.
+revision it has been verified on: today **r13857**.
 
 | Package | Release | Linux x86_64 | macOS arm64, x86_64 | Windows x64 |
 |---|---|---|---|---|

@@ -29,7 +29,7 @@ here.
 ooRexx's main/trunk, built from SVN at its newest revision
 (`scripts/setup-oorexx.sh`), in the CI and in sessions: nothing is pinned
 while ooRexx 5.3.0 is unreleased. The minimum supported is the newest
-revision verified on, today **r13854**, raised whenever the install or
+revision verified on, today **r13857**, raised whenever the install or
 the docs are touched. Regina is built and tested too, so that nothing that
 works for Regina stops working.
 
