@@ -20,8 +20,11 @@ alike; for an object-oriented interface to SQLite only, see
 
 **Status: prototype.**
 
-The ooRexx used everywhere is SourceForge's 5.3.0 beta build at the
-revision in [`oorexx-revision`](oorexx-revision) (today r13807).
+The ooRexx used is its main/trunk (5.3.0, not yet released), built from
+SVN by [`scripts/setup-oorexx.sh`](scripts/setup-oorexx.sh): in the CI,
+the newest revision at the time of each run, named in the run's summary
+and in the artifacts' names; nothing is pinned. The minimum is the newest
+revision it has been verified on: today **r13854**.
 
 | Package | Release | Linux x86_64 | macOS arm64, x86_64 | Windows x64 |
 |---|---|---|---|---|

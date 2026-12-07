@@ -26,9 +26,11 @@ here.
 
 ## ooRexx
 
-The ooRexx revision of the user's family of ooRexx projects, from
-SourceForge's own builds: today **r13807** (5.3.0 beta). It is also the
-minimum supported. Regina is built and tested too, so that nothing that
+ooRexx's main/trunk, built from SVN at its newest revision
+(`scripts/setup-oorexx.sh`), in the CI and in sessions: nothing is pinned
+while ooRexx 5.3.0 is unreleased. The minimum supported is the newest
+revision verified on, today **r13854**, raised whenever the install or
+the docs are touched. Regina is built and tested too, so that nothing that
 works for Regina stops working.
 
 ## Tests

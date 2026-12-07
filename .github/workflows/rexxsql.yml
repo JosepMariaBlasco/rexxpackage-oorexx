@@ -1,31 +1,75 @@
 name: Rexx/SQL
 
-# Builds Rexx/SQL 2.6 beta 3 against ooRexx (the revision in the file
-# `oorexx-revision`) with SQLite 3 on Linux, macOS and Windows, runs the
-# smoke test, and keeps the binaries as artifacts.
+# Builds Rexx/SQL 2.6 beta 3 against ooRexx's main/trunk, built here from
+# SVN (nothing pinned: the newest revision unless a run started by hand
+# names one), with SQLite 3 on Linux, macOS and Windows, runs the smoke
+# test, and keeps the binaries as artifacts.
 
 on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      oorexx_rev:
+        description: "ooRexx main/trunk revision (empty: the newest)"
+        required: false
+        default: ""
 
 jobs:
+  oorexx-source:
+    # The Windows runners have no svn: main/trunk is exported once, here,
+    # and every job builds that same revision.
+    name: ooRexx sources
+    runs-on: ubuntu-24.04
+    outputs:
+      rev: ${{ steps.export.outputs.rev }}
+    steps:
+      - name: Export main/trunk
+        id: export
+        env:
+          REQ: ${{ github.event.inputs.oorexx_rev }}
+        run: |
+          sudo apt-get update -q >/dev/null && sudo apt-get install -y -q subversion >/dev/null
+          url=https://svn.code.sf.net/p/oorexx/code-0/main/trunk
+          try() { for n in 1 2 3 4 5; do "$@" && return 0; sleep $((n * 10)); done; return 1; }
+          rev=$REQ
+          if [ -z "$rev" ] || [ "$rev" = HEAD ]; then
+            rev=$(try svn info --show-item last-changed-revision "$url")
+          fi
+          try svn export -q -r "$rev" "$url" oorexx-src
+          tar -czf oorexx-src.tar.gz oorexx-src
+          echo "rev=$rev" >> "$GITHUB_OUTPUT"
+          echo "ooRexx: main/trunk **r$rev**, built from SVN" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oorexx-src
+          path: oorexx-src.tar.gz
+          retention-days: 1
+
   linux:
     name: Linux (x86_64)
+    needs: oorexx-source
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install ooRexx
+      - uses: actions/download-artifact@v4
+        with:
+          name: oorexx-src
+
+      - name: Build and install ooRexx
+        env:
+          OOREXX_REV: ${{ needs.oorexx-source.outputs.rev }}
         run: |
-          rev=$(tr -d ' \r\n' < oorexx-revision)
-          curl -fsSL -o /tmp/oorexx.deb \
-            "https://downloads.sourceforge.net/project/oorexx/oorexx/5.3.0beta/oorexx-5.3.0-$rev.ubuntu2404.x86_64.deb"
-          file /tmp/oorexx.deb | grep -q 'Debian binary package'
-          sudo dpkg -i /tmp/oorexx.deb
-          sudo ldconfig
-          rexx -v
-          echo "OOREXX_REV=$rev" >> "$GITHUB_ENV"
+          sudo apt-get update -q >/dev/null && sudo apt-get install -y -q libncurses-dev >/dev/null
+          tar -xzf oorexx-src.tar.gz -C "$RUNNER_TEMP"
+          home=$(OOREXX_SRC="$RUNNER_TEMP/oorexx-src" scripts/setup-oorexx.sh "$RUNNER_TEMP/oorexx" | tail -1)
+          echo "REXX_HOME=$home" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$home/lib" >> "$GITHUB_ENV"
+          echo "$home/bin" >> "$GITHUB_PATH"
+          LD_LIBRARY_PATH="$home/lib" "$home/bin/rexx" -v
+          echo "OOREXX_REV=$OOREXX_REV" >> "$GITHUB_ENV"
 
       - name: Install SQLite 3 development files
         run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
@@ -35,7 +79,7 @@ jobs:
 
       - name: Smoke test
         working-directory: build
-        run: LD_LIBRARY_PATH="$PWD/rexxsql/src" rexx ../rexxsql/test/smoke.rex
+        run: LD_LIBRARY_PATH="$PWD/rexxsql/src:$LD_LIBRARY_PATH" rexx ../rexxsql/test/smoke.rex
 
       - uses: actions/upload-artifact@v4
         with:
@@ -55,16 +99,25 @@ jobs:
             arch: arm64
           - os: macos-15-intel
             arch: x86_64
+    needs: oorexx-source
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install ooRexx (portable)
+      - uses: actions/download-artifact@v4
+        with:
+          name: oorexx-src
+
+      - name: Build and install ooRexx
+        env:
+          OOREXX_REV: ${{ needs.oorexx-source.outputs.rev }}
         run: |
-          home=$(scripts/setup-oorexx-portable.sh macos.arm64.x86_64 "$RUNNER_TEMP/oorexx")
+          tar -xzf oorexx-src.tar.gz -C "$RUNNER_TEMP"
+          home=$(OOREXX_SRC="$RUNNER_TEMP/oorexx-src" scripts/setup-oorexx.sh "$RUNNER_TEMP/oorexx" | tail -1)
+          ls "$home" "$home/lib"
           echo "REXX_HOME=$home" >> "$GITHUB_ENV"
           echo "$home/bin" >> "$GITHUB_PATH"
-          echo "OOREXX_REV=$(tr -d ' \r\n' < oorexx-revision)" >> "$GITHUB_ENV"
+          echo "OOREXX_REV=$OOREXX_REV" >> "$GITHUB_ENV"
 
       - name: Build
         run: |
@@ -87,19 +140,30 @@ jobs:
 
   windows:
     name: Windows (x64)
+    needs: oorexx-source
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install ooRexx (portable)
-        shell: bash
-        run: |
-          home=$(scripts/setup-oorexx-portable.sh windows.x86_64 "$RUNNER_TEMP/oorexx")
-          echo "REXX_HOME=$(cygpath -w "$home")" >> "$GITHUB_ENV"
-          cygpath -w "$home/bin" >> "$GITHUB_PATH"
-          echo "OOREXX_REV=$(tr -d ' \r\n' < oorexx-revision)" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with:
+          name: oorexx-src
 
       - uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Build and install ooRexx
+        shell: bash
+        env:
+          OOREXX_REV: ${{ needs.oorexx-source.outputs.rev }}
+        run: |
+          tmp=$(cygpath -u "$RUNNER_TEMP")
+          tar -xzf oorexx-src.tar.gz -C "$tmp"
+          home=$(OOREXX_SRC="$tmp/oorexx-src" scripts/setup-oorexx.sh "$tmp/oorexx" | tail -1)
+          ls "$home" "$home/include" "$home/lib"
+          echo "REXX_HOME=$(cygpath -w "$home")" >> "$GITHUB_ENV"
+          cygpath -w "$home" >> "$GITHUB_PATH"
+          [ ! -d "$home/bin" ] || cygpath -w "$home/bin" >> "$GITHUB_PATH"
+          echo "OOREXX_REV=$OOREXX_REV" >> "$GITHUB_ENV"
 
       - name: Build
         shell: pwsh
